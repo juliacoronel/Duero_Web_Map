@@ -1,0 +1,567 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Duero River Basin | Interactive Web Map</title>
+
+    <!-- LEAFLET CSS -->
+
+    <link rel="stylesheet"
+          href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <style>
+
+        html, body, #map {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+        }
+
+        #map {
+            background: #f5f5f5;
+        }
+
+        .mapa-base-gris {
+            filter: grayscale(100%);
+        }
+
+        /* TÍTULO */
+
+        .titulo-mapa {
+            background: rgba(255, 255, 255, 0.97);
+            padding: 16px 22px;
+            border-radius: 6px;
+            border-left: 5px solid #21618C;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+            font-family: Arial, sans-serif;
+            max-width: 65vw;
+        }
+
+        .titulo-mapa h2 {
+            margin: 0;
+            font-size: 24px;
+            color: #16354A;
+        }
+
+        .subtitulo {
+            margin-top: 5px;
+            font-size: 13px;
+            color: #526D82;
+        }
+
+        .descripcion {
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px solid #DCE5EB;
+            font-size: 12px;
+            color: #64748B;
+        }
+
+        /* LEYENDA */
+
+        .leyenda {
+            background: white;
+            padding: 14px 18px;
+            border-radius: 6px;
+            box-shadow: 0 1px 5px rgba(0,0,0,0.25);
+            font-family: Arial, sans-serif;
+            font-size: 13px;
+            color: #334155;
+        }
+
+        .leyenda h4 {
+            margin: 0 0 12px;
+            font-size: 15px;
+            color: #243B53;
+        }
+
+        .leyenda-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+
+        .leyenda-simbolo {
+            display: inline-block;
+            width: 30px;
+            flex-shrink: 0;
+            box-sizing: border-box;
+        }
+
+        /* AUTORÍA */
+
+        .autor {
+            background: rgba(255,255,255,0.95);
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-family: Arial, sans-serif;
+            font-size: 11px;
+            color: #475569;
+        }
+
+        .estado {
+            background: white;
+            padding: 8px 12px;
+            border-radius: 4px;
+            color: #475569;
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+    <div id="map"></div>
+
+    <!-- LEAFLET JAVASCRIPT -->
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+
+        // ==========================================
+        // CREACIÓN DEL MAPA
+        // ==========================================
+
+        const map = L.map("map", {
+            preferCanvas: true
+        }).setView([41.7, -4.8], 7);
+
+
+        // ==========================================
+        // MAPA BASE
+        // ==========================================
+
+        const OSM = L.tileLayer(
+            "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+            {
+                maxZoom: 19,
+                opacity: 0.65,
+                className: "mapa-base-gris",
+                attribution:
+                    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            }
+        ).addTo(map);
+
+
+        // ==========================================
+        // ESTILOS CARTOGRÁFICOS
+        // ==========================================
+
+        const estiloLimites = {
+            color: "#475569",
+            weight: 2,
+            fillColor: "#CBD5E1",
+            fillOpacity: 0.05
+        };
+
+
+        function estiloRios(feature) {
+
+            const nombre = String(
+                feature.properties.name_water ||
+                feature.properties.feature_na ||
+                ""
+            ).toLowerCase();
+
+            const esArroyo = nombre.includes("arroyo");
+
+            return {
+                color: esArroyo ? "#91C9E8" : "#2878B5",
+                weight: esArroyo ? 1 : 2.5,
+                opacity: 0.9
+            };
+
+        }
+
+
+        const estiloEmbalses = {
+            color: "#21618C",
+            weight: 0.6,
+            fillColor: "#4A90C2",
+            fillOpacity: 0.85
+        };
+
+
+        // ==========================================
+        // CONTROL DE CAPAS
+        // ==========================================
+
+        const controlCapas = L.control.layers(
+            {
+                "OpenStreetMap - Gray": OSM
+            },
+            {}
+        ).addTo(map);
+
+
+        // ==========================================
+        // POPUPS
+        // ==========================================
+
+        function crearPopup(feature, layer, tipo) {
+
+            const propiedades = feature.properties || {};
+
+            const nombre =
+                propiedades.name_water ||
+                propiedades.feature_na ||
+                propiedades.name ||
+                propiedades.nombre ||
+                "Name not available";
+
+            const popup = document.createElement("div");
+
+            const titulo = document.createElement("strong");
+
+            titulo.textContent = tipo;
+
+            popup.appendChild(titulo);
+
+            popup.appendChild(document.createElement("br"));
+
+            popup.appendChild(
+                document.createTextNode(nombre)
+            );
+
+            layer.bindPopup(popup);
+
+        }
+
+
+        // ==========================================
+        // CARGAR ARCHIVOS GEOJSON
+        // ==========================================
+
+        async function cargarGeoJSON(archivo, opciones) {
+
+            const respuesta = await fetch(archivo);
+
+            if (!respuesta.ok) {
+                throw new Error(
+                    "Unable to load: " + archivo
+                );
+            }
+
+            const datos = await respuesta.json();
+
+            if (datos.type !== "FeatureCollection") {
+                throw new Error(
+                    "Invalid GeoJSON: " + archivo
+                );
+            }
+
+            console.log(
+                archivo,
+                datos.features.length,
+                "features"
+            );
+
+            return L.geoJSON(datos, opciones);
+
+        }
+
+
+        // ==========================================
+        // ESTADO DE CARGA
+        // ==========================================
+
+        const estado = L.control({
+            position: "topleft"
+        });
+
+        estado.onAdd = function () {
+
+            this.div = L.DomUtil.create("div", "estado");
+
+            this.div.textContent = "Loading geographic data...";
+
+            return this.div;
+
+        };
+
+        estado.addTo(map);
+
+
+        // ==========================================
+        // CARGAR LAS TRES CAPAS
+        // ==========================================
+
+        async function cargarCapas() {
+
+            try {
+
+                // LÍMITES
+
+                const limites = await cargarGeoJSON(
+                    "./data/limites.json",
+                    {
+                        style: estiloLimites
+                    }
+                );
+
+                limites.addTo(map);
+
+                controlCapas.addOverlay(
+                    limites,
+                    "River Basin Boundary"
+                );
+
+                if (limites.getBounds().isValid()) {
+
+                    map.fitBounds(
+                        limites.getBounds(),
+                        {
+                            padding: [35, 35]
+                        }
+                    );
+
+                }
+
+
+                // RÍOS Y ARROYOS
+
+                const rios = await cargarGeoJSON(
+                    "./data/rios.json",
+                    {
+                        style: estiloRios,
+
+                        onEachFeature: function (feature, layer) {
+
+                            crearPopup(
+                                feature,
+                                layer,
+                                "River / Stream"
+                            );
+
+                        }
+                    }
+                );
+
+                rios.addTo(map);
+
+                controlCapas.addOverlay(
+                    rios,
+                    "Rivers and Streams"
+                );
+
+
+                // EMBALSES
+
+                const embalses = await cargarGeoJSON(
+                    "./data/embalses.json",
+                    {
+                        style: estiloEmbalses,
+
+                        onEachFeature: function (feature, layer) {
+
+                            crearPopup(
+                                feature,
+                                layer,
+                                "Reservoir"
+                            );
+
+                        }
+                    }
+                );
+
+                embalses.addTo(map);
+
+                controlCapas.addOverlay(
+                    embalses,
+                    "Reservoirs"
+                );
+
+                estado.remove();
+
+            }
+
+            catch (error) {
+
+                console.error(error);
+
+                estado.div.textContent =
+                    "Error loading geographic data.";
+
+            }
+
+        }
+
+
+        // ==========================================
+        // TÍTULO
+        // ==========================================
+
+        const titulo = L.control({
+            position: "topright"
+        });
+
+        titulo.onAdd = function () {
+
+            const div = L.DomUtil.create(
+                "div",
+                "titulo-mapa"
+            );
+
+            div.innerHTML = `
+
+                <h2>Duero River Basin</h2>
+
+                <div class="subtitulo">
+                    Hydrographic Network · Interactive Web Map
+                </div>
+
+                <div class="descripcion">
+                    Rivers · Streams · Reservoirs
+                </div>
+
+            `;
+
+            return div;
+
+        };
+
+        titulo.addTo(map);
+
+
+        // ==========================================
+        // LEYENDA
+        // ==========================================
+
+        const leyenda = L.control({
+            position: "bottomright"
+        });
+
+        leyenda.onAdd = function () {
+
+            const div = L.DomUtil.create(
+                "div",
+                "leyenda"
+            );
+
+            div.innerHTML = `
+
+                <h4>Legend</h4>
+
+                <div class="leyenda-item">
+
+                    <span class="leyenda-simbolo"
+                        style="
+                            height:14px;
+                            border:2px solid #475569;
+                        ">
+                    </span>
+
+                    River Basin Boundary
+
+                </div>
+
+                <div class="leyenda-item">
+
+                    <span class="leyenda-simbolo"
+                        style="
+                            border-top:2.5px solid #2878B5;
+                        ">
+                    </span>
+
+                    Rivers
+
+                </div>
+
+                <div class="leyenda-item">
+
+                    <span class="leyenda-simbolo"
+                        style="
+                            border-top:1px solid #91C9E8;
+                        ">
+                    </span>
+
+                    Streams
+
+                </div>
+
+                <div class="leyenda-item">
+
+                    <span class="leyenda-simbolo"
+                        style="
+                            height:14px;
+                            background:#4A90C2;
+                            border:1px solid #21618C;
+                        ">
+                    </span>
+
+                    Reservoirs
+
+                </div>
+
+            `;
+
+            return div;
+
+        };
+
+        leyenda.addTo(map);
+
+
+        // ==========================================
+        // ESCALA GRÁFICA
+        // ==========================================
+
+        L.control.scale({
+            metric: true,
+            imperial: false
+        }).addTo(map);
+
+
+        // ==========================================
+        // AUTORÍA Y FUENTE
+        // ==========================================
+
+        const autor = L.control({
+            position: "bottomleft"
+        });
+
+        autor.onAdd = function () {
+
+            const div = L.DomUtil.create(
+                "div",
+                "autor"
+            );
+
+            div.innerHTML = `
+
+                <strong>Cartography & Web Mapping</strong><br>
+
+                Julia Elena Coronel Beleño<br>
+
+                Data: Confederación Hidrográfica del Duero<br>
+
+                Leaflet · GeoJSON · 2026
+
+            `;
+
+            return div;
+
+        };
+
+        autor.addTo(map);
+
+
+        // INICIAR CARGA
+
+        cargarCapas();
+
+    </script>
+
+</body>
+
+</html>
